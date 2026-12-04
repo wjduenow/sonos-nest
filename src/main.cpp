@@ -108,8 +108,9 @@ void setup() {
   // the device coming back has had several seconds to attach. It is still best-effort, which is
   // why the same data is in /api/config → health.crash, where it can be pulled at any time.
   crashlog::report(LOG);
-  wakeWordInit();       // mic -> wake-word engine (no-op / false on boards without a mic).
-                        // After appBoot so it doesn't compete with WiFi/discovery for CPU at boot.
+  // mic -> wake-word engine (no-op on boards without a mic). After appBoot so it doesn't compete
+  // with WiFi/discovery for CPU at boot. Voice switched off = the mic is never opened.
+  wakeWordSetEnabled(settingsVoiceControl());
   appStartTasks();      // launch ui / net / art tasks
 #endif  // bring-up modes
 }

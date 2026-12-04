@@ -94,6 +94,7 @@ bool localAudioActive()               { return false; }
 void localAudioSetVolume(uint8_t)     {}
 
 bool        wakeWordInit()            { return false; }
+void        wakeWordSetEnabled(bool)  {}
 int         wakeWordPoll()            { return -1; }
 const char *wakeWordPhrase(int)       { return nullptr; }
 int         wakeWordCount()           { return 0; }

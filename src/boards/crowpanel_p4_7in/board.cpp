@@ -112,6 +112,7 @@ void localAudioSetVolume(uint8_t)   {}
 
 // --- Wake word: the board has a PDM mic, but no engine is wired up ------------
 bool        wakeWordInit()      { return false; }
+void        wakeWordSetEnabled(bool) {}
 int         wakeWordPoll()      { return -1; }
 const char *wakeWordPhrase(int) { return nullptr; }
 int         wakeWordCount()     { return 0; }

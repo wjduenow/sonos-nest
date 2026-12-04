@@ -61,6 +61,7 @@ const char *localTrackPath(int) { return nullptr; }
 
 // No microphone on this board — wake-word detection is a no-op here.
 bool wakeWordInit() { return false; }
+void wakeWordSetEnabled(bool) {}
 int  wakeWordPoll() { return -1; }
 const char *wakeWordPhrase(int) { return nullptr; }
 int  wakeWordCount() { return 0; }

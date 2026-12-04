@@ -74,6 +74,7 @@ static lv_obj_t *s_trace[4];   // border comet: [0] = glowing head, [1..3] = fad
 static int       s_homeIdx = 0;   // which carousel option (0..2) is showing
 static lv_obj_t *s_playTitle, *s_volSlider, *s_startingLabel, *s_wakeBtn;
 static lv_obj_t *s_briSlider, *s_sonosLabel, *s_wifiLabel, *s_trackLabel, *s_wakeLabel, *s_nameLabel;
+static lv_obj_t *s_voiceSwitch;   // Settings: wake words on/off (settingsVoiceControl)
 static lv_obj_t *s_settingsList, *s_roomsList, *s_tracksList, *s_tracksHdr, *s_managerUrl;
 static lv_obj_t *s_wifiList, *s_wifiSsidLabel, *s_wifiPwArea, *s_kb, *s_nameArea, *s_nameKb;
 static lv_obj_t *s_toast;
@@ -620,6 +621,15 @@ static void wakeBtnCb(lv_event_t *)   { openTracks(true); }
 static void managerBtnCb(lv_event_t *){ openManager(); }
 static void nameBtnCb(lv_event_t *)   { openNameEdit(); }
 static void backSettingsCb(lv_event_t *) { openSettings(); }
+
+// Voice control on/off. Persist first, then tell the board — turning it on for the first time this
+// boot (it was off at power-on) brings the mic + models up, which takes a moment on this task.
+static void voiceSwitchCb(lv_event_t *e) {
+  const bool on = lv_obj_has_state((lv_obj_t *)lv_event_get_target(e), LV_STATE_CHECKED);
+  settingsSetVoiceControl(on);
+  wakeWordSetEnabled(on);
+  showToast(on ? "Voice control on" : "Voice control off");
+}
 static void backHomeCb(lv_event_t *)     { gotoHome(); }
 
 static void roomClickCb(lv_event_t *e) {
@@ -651,6 +661,9 @@ static void openSettings() {
                     (String(LV_SYMBOL_BELL "  ") + (wk.length() ? displayNameOf(wk) : String("None"))).c_str());
   String dn = settingsDeviceName();
   lv_label_set_text(s_nameLabel, (String(LV_SYMBOL_LIST "  ") + (dn.length() ? dn : String(DEVICE_HOSTNAME))).c_str());
+  // Re-read: the :8080 config API can flip it too (voiceControl).
+  if (settingsVoiceControl()) lv_obj_add_state(s_voiceSwitch, LV_STATE_CHECKED);
+  else                        lv_obj_remove_state(s_voiceSwitch, LV_STATE_CHECKED);
   showOnly(s_settings);
 }
 
@@ -1067,6 +1080,25 @@ void uiInit() {
   s_wifiLabel = lv_obj_get_child(wifiBtn, 0);
   lv_obj_t *nameBtn = makeListButton(s_settingsList, LV_SYMBOL_LIST "  Device Name", COL_SLATE, nameBtnCb);
   s_nameLabel = lv_obj_get_child(nameBtn, 0);
+
+  // Voice control: a row styled like the list buttons, label left + switch right.
+  lv_obj_t *voiceRow = lv_obj_create(s_settingsList);
+  lv_obj_remove_style_all(voiceRow);
+  lv_obj_set_size(voiceRow, SW(92), SH(16));
+  lv_obj_set_style_bg_color(voiceRow, lv_color_hex(COL_SLATE), 0);
+  lv_obj_set_style_bg_opa(voiceRow, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(voiceRow, SH(4), 0);
+  lv_obj_remove_flag(voiceRow, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *voiceLbl = lv_label_create(voiceRow);
+  lv_obj_set_style_text_font(voiceLbl, &smFont20, 0);
+  lv_obj_set_style_text_color(voiceLbl, lv_color_white(), 0);
+  lv_label_set_text(voiceLbl, LV_SYMBOL_VOLUME_MAX "  Voice Control");
+  lv_obj_align(voiceLbl, LV_ALIGN_LEFT_MID, SW(4), 0);
+  s_voiceSwitch = lv_switch_create(voiceRow);
+  lv_obj_set_size(s_voiceSwitch, SW(16), SH(8));
+  lv_obj_set_style_bg_color(s_voiceSwitch, lv_color_hex(COL_CLOUD), LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_align(s_voiceSwitch, LV_ALIGN_RIGHT_MID, -SW(4), 0);
+  lv_obj_add_event_cb(s_voiceSwitch, voiceSwitchCb, LV_EVENT_VALUE_CHANGED, nullptr);
   makeListButton(s_settingsList, LV_SYMBOL_DRIVE "  File Manager", COL_SLATE, managerBtnCb);
 
   // ROOMS — Sonos device picker (scrollable list of discovered rooms).
