@@ -44,6 +44,7 @@
                                                             // bring-up flag is set
 #include "ui_scale.h"
 #include "latin_fonts.h"   // jbFontNN — montserrat + Latin-1, for anything showing metadata
+#include "core/crashlog.h"     // noteReboot — so health.lastReboot says "user", not "unplanned"
 #include "core/heap_watch.h"   // heapwatch::note — attribute the heap low-water (heap_watch.h)
 
 // Two-glyph Lucide subset — see lv_font_lucide_28.c for why and how to regenerate.
@@ -1426,6 +1427,35 @@ static void linkOpen(LinkSvc which) {
   lv_label_set_text_fmt(s_linkTitle, "Link %s", svcName());
   lv_obj_remove_flag(s_linkPanel, LV_OBJ_FLAG_HIDDEN);
   lv_label_set_text_fmt(s_linkMsg, "Requesting a code from %s...", svcName());
+}
+
+// Restart. Two taps, because this is a wall panel and a stray touch must not reboot it: the first
+// arms the button for kRestartArmMs, the second inside that window restarts. The timer disarms it.
+static lv_obj_t   *s_restartLbl = nullptr;
+static lv_timer_t *s_restartTimer = nullptr;
+static constexpr uint32_t kRestartArmMs = 4000;
+
+static void restartDisarmCb(lv_timer_t *) {
+  s_restartTimer = nullptr;                       // one-shot: LVGL deletes it after this returns
+  lv_label_set_text(s_restartLbl, "Restart");
+}
+
+static void restartBtnCb(lv_event_t *) {
+  if (!s_restartTimer) {
+    lv_label_set_text(s_restartLbl, "Tap again to restart");
+    s_restartTimer = lv_timer_create(restartDisarmCb, kRestartArmMs, nullptr);
+    lv_timer_set_repeat_count(s_restartTimer, 1);
+    return;
+  }
+  lv_timer_delete(s_restartTimer);
+  s_restartTimer = nullptr;
+  lv_label_set_text(s_restartLbl, "Restarting...");
+  lv_refr_now(nullptr);                           // show it before the reset takes the panel
+  crashlog::noteReboot("user");                   // health.lastReboot: a deliberate restart
+  LOG.println("[ui] restart requested from Settings");
+  LOG.flush();
+  delay(250);                                     // let the log mirror drain
+  ESP.restart();
 }
 
 static void spBtnCb(lv_event_t *) {
@@ -2895,6 +2925,30 @@ static void buildSettings() {
     lv_obj_add_event_cb(s_spBtn, spBtnCb, LV_EVENT_CLICKED, nullptr);
     s_spBtnLbl = label(s_spBtn, "Link account", &jbFont16, JB_ACCENT_INK);
     lv_obj_center(s_spBtnLbl);
+  }
+
+  // --- Restart -----------------------------------------------------------------------------------
+  // Last on the page: rarely used, and the furthest from anything a scroll might brush past.
+  {
+    const lv_coord_t Y = PAD_TOP + 1290;
+    lv_obj_t *rl = label(pg, "Restart this device", &jbFont16, JB_TEXT_MUTED);
+    lv_obj_align(rl, LV_ALIGN_TOP_LEFT, 0, Y + 14);
+
+    lv_obj_t *rb = lv_button_create(pg);
+    lv_obj_remove_style_all(rb);
+    lv_obj_set_size(rb, 260, 52);
+    lv_obj_align(rb, LV_ALIGN_TOP_LEFT, 400, Y);
+    lv_obj_set_style_radius(rb, JB_R_MD, 0);
+    lv_obj_set_style_bg_opa(rb, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(rb, lv_color_hex(JB_SCREEN_ELEV_2), 0);
+    lv_obj_set_style_bg_color(rb, lv_color_hex(JB_ACCENT), LV_STATE_PRESSED);
+    lv_obj_add_event_cb(rb, restartBtnCb, LV_EVENT_CLICKED, nullptr);
+    s_restartLbl = label(rb, "Restart", &jbFont16, JB_TEXT);
+    lv_obj_center(s_restartLbl);
+
+    lv_obj_t *rh = label(pg, "Tap twice to confirm. Settings are kept.",
+                         &jbFont12, JB_TEXT_DIM);
+    lv_obj_align(rh, LV_ALIGN_TOP_LEFT, 0, Y + 64);
   }
 
   s_amzBtn = lv_button_create(pg);
