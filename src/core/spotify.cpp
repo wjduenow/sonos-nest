@@ -241,8 +241,27 @@ static void eachItem(const String &xml, std::vector<Item> &out, int max) {
   }
 }
 
+static bool searchAt(const String &term, const char *catId, std::vector<Item> &out, int index,
+                     int count);
+
+// ⚠️ "new_releases" IS FROZEN AT THE SONOS END, so it is answered with a search instead.
+// Verified 2026-12-04 by calling getMetadata(new_releases) straight at spotify-v5.ws.sonos.com:
+// it returns spring-2024 albums (The Tortured Poets Department, Pearl Jam's Dark Matter) while its
+// siblings Popular Playlists and Charts are current. Most likely it is built on Spotify's
+// /browse/new-releases, which went stale and was then removed (plans/08, "Spotify's Web API in
+// 2026"). An album search for Spotify's "tag:new" filter (released in the last two weeks) goes
+// through the same SMAPI endpoint and IS current. If it ever comes back empty, fall through to
+// the stale list: old releases are a worse answer than new ones, but a better one than nothing.
+static const char *kNewReleasesId   = "new_releases";
+static const char *kNewReleasesTerm = "tag:new";
+
 bool browse(const String &id, std::vector<Item> &out, int index, int count) {
   if (!linked()) return false;
+  if (id == kNewReleasesId) {
+    if (searchAt(kNewReleasesTerm, "album", out, index, count)) return true;
+    LOG.println("[spotify] new releases: tag:new search empty, falling back to the Sonos list");
+    out.clear();
+  }
   const String body = String("<getMetadata xmlns=\"") + kNs + "\"><id>" + escapeXml(id) +
                       "</id><index>" + String(index) + "</index><count>" + String(count) +
                       "</count></getMetadata>";
@@ -275,14 +294,19 @@ static const char *categoryId(Category c) {
   }
 }
 
-bool search(const String &term, Category cat, std::vector<Item> &out, int count) {
+static bool searchAt(const String &term, const char *catId, std::vector<Item> &out, int index,
+                     int count) {
   if (!linked() || term.isEmpty()) return false;
-  const String body = String("<search xmlns=\"") + kNs + "\"><id>" + categoryId(cat) +
-                      "</id><term>" + escapeXml(term) + "</term><index>0</index><count>" +
-                      String(count) + "</count></search>";
+  const String body = String("<search xmlns=\"") + kNs + "\"><id>" + catId +
+                      "</id><term>" + escapeXml(term) + "</term><index>" + String(index) +
+                      "</index><count>" + String(count) + "</count></search>";
   eachItem(request("search", body), out, count);
   heapwatch::note("spotify.search");
   return !out.empty();
+}
+
+bool search(const String &term, Category cat, std::vector<Item> &out, int count) {
+  return searchAt(term, categoryId(cat), out, 0, count);
 }
 
 // --- Now Playing artwork (issue #24) -------------------------------------------------------------
