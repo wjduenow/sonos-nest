@@ -112,15 +112,47 @@ def _patch_esp_wifi_remote_kconfig(env):
 # core's hostedGetHostVersion() compiles against those stale headers, so /api/config and the
 # jukebox-c6 probe report the PACKAGE version, not the linked one (plans/13, 2026-09-14).
 #
-# This is enforcement, not a pin. pioarduino's pin mechanism (custom_component_remove + _add) is
-# unusable for esp_hosted: removal rmtree's include/espressif__esp_hosted out of the SHARED package
-# and strips it from pioarduino-build.py, and the Arduino core's esp32-hal-hosted.c needs those
-# headers. So the build FAILS the moment the caret resolves to anything else. The C6 slave must run
+# PIN + GUARD. pioarduino's pin mechanism (custom_component_remove + _add) is unusable for
+# esp_hosted: removal rmtree's include/espressif__esp_hosted out of the SHARED package and strips it
+# from pioarduino-build.py, and the Arduino core's esp32-hal-hosted.c needs those headers. So
+# _pin_esp_hosted() narrows the caret IN PLACE instead: it rewrites only the esp_hosted version line
+# of the framework's idf_component.yml (the manifest pioarduino feeds the component manager) to
+# ==ESP_HOSTED_VERSION, before the rebuild reads it. Nothing is removed. pioarduino backs the file up
+# to .orig and restores it after the build, so this re-applies on every build. It was needed when
+# upstream moved to 2.13.1 (2026-12) and every fresh CI resolution started tripping the guard.
+# The guard below still FAILS the build if anything other than that version lands. The C6 slave must run
 # the same version: build it from managed_components/espressif__esp_hosted/slave (idf.py
 # set-target esp32c6 && idf.py build, IDF 5.5.5). Arduino publishes slave images only up to 2.12.11.
 # Runs in both HybridCompile passes. On the first pass of a fresh tree managed_components/ does not
 # exist yet, and the child pass checks it.
 ESP_HOSTED_VERSION = "2.12.13"
+
+
+def _pin_esp_hosted(env):
+    fw = env.PioPlatform().get_package_dir("framework-arduinoespressif32")
+    yml = Path(fw) / "idf_component.yml" if fw else None
+    if not yml or not yml.is_file():
+        print("p4_hosted_patch.py: WARNING - no framework idf_component.yml; esp_hosted NOT pinned")
+        return
+    lines = yml.read_text().splitlines(keepends=True)
+    want = f"version: '=={ESP_HOSTED_VERSION}'"
+    in_block = changed = False
+    for i, line in enumerate(lines):
+        if line.strip() == "espressif/esp_hosted:":
+            in_block = True
+            indent = len(line) - len(line.lstrip())
+            continue
+        if in_block:
+            if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                break                                     # left the esp_hosted block
+            if line.lstrip().startswith("version:"):
+                if line.strip() != want:
+                    lines[i] = line[:len(line) - len(line.lstrip())] + want + "\n"
+                    changed = True
+                break
+    if changed:
+        yml.write_text("".join(lines))
+        print(f"p4_hosted_patch.py: pinned esp_hosted to =={ESP_HOSTED_VERSION} in {yml}")
 
 
 def _check_esp_hosted_version(env):
@@ -186,6 +218,7 @@ def patch_esp32p4_linker_scripts(target, source, env):
 
 
 _check_littlefs_payload(env)
+_pin_esp_hosted(env)
 _check_esp_hosted_version(env)
 _patch_esp_wifi_remote_kconfig(env)
 env.AddPreAction("$PROGPATH", patch_esp32p4_linker_scripts)
