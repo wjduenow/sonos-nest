@@ -129,6 +129,7 @@ String webConfigJson() {
   // detents only and is meaningless while the master is 0 — the page reflects that by disabling it.
   doc["uiSound"]     = settingsUiSound();
   doc["scrollSound"] = settingsScrollSound();
+  doc["voiceControl"] = settingsVoiceControl();   // wake words; boards without a mic ignore it
   // Screensaver. Four fields rather than one because they are four separate decisions — see
   // settings.h. Reported on every unit; boards without a screen simply never read them back.
   doc["saver_mode"]      = settingsSaverMode();
@@ -409,6 +410,12 @@ bool webConfigApply(const String &field, const String &value, String &err) {
   }
   if (field == "scrollSound") {
     settingsSetScrollSound(value == "1" || value == "true" || value == "on");
+    return true;
+  }
+  if (field == "voiceControl") {
+    const bool on = value == "1" || value == "true" || value == "on";
+    settingsSetVoiceControl(on);
+    wakeWordSetEnabled(on);                       // board HAL: pauses / (re)starts the engine
     return true;
   }
   if (field == "radio_refresh_hour") {

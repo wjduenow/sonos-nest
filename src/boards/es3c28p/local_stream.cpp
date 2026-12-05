@@ -240,7 +240,7 @@ static void handleConfigGet() {
   s_server->send(200, "application/json", webConfigJson());
 }
 
-// POST /api/config?field=<sleepTrack|wakeTrack|room>&value=<...>
+// POST /api/config?field=<sleepTrack|wakeTrack|room|voiceControl|...>&value=<...>
 static void handleConfigSet() {
   String field = s_server->arg("field");
   String value = s_server->arg("value");
@@ -304,6 +304,7 @@ static const char kIndexHtml[] PROGMEM = R"HTML(<!doctype html>
   <div class=cfg><label for=sleepTrack>Sleep track</label><select id=sleepTrack></select></div>
   <div class=cfg><label for=wakeTrack>Wake track</label><select id=wakeTrack></select></div>
   <div class=cfg><label for=room>Sonos room</label><select id=room></select></div>
+  <div class=cfg><label for=voice>Voice control</label><input type=checkbox id=voice></div>
 </div>
 <div class=card>
   <h2>Software update</h2>
@@ -350,6 +351,7 @@ async function loadCfg(){
   // wake has an Auto option: with no pick the device uses any file named "wake".
   fill($('#wakeTrack'),tracks,c.wakeTrack,'No tracks on the card','Auto (a file named "wake")');
   fill($('#room'),c.zones.map(z=>({label:z.name,value:z.name})),c.room,'No Sonos rooms found');
+  $('#voice').checked=!!c.voiceControl;   // wake words; same setting as the on-device switch
 
   // Software update (core/net/updater). ota = {auto, updateUrl, source, sourceKind, running, available}.
   const o=c.ota||{};
@@ -379,6 +381,7 @@ for(const f of ['sleepTrack','wakeTrack','room'])
 // After changing the source, availability lands a moment later (device re-checks on netTask).
 function otaRecheck(){let n=0;const t=setInterval(()=>{loadCfg();if(++n>=3)clearInterval(t);},2000);}
 $('#otaauto').onchange=e=>saveCfg('otaAuto',e.target.checked?'1':'0');
+$('#voice').onchange=e=>saveCfg('voiceControl',e.target.checked?'1':'0');
 $('#updmode').onchange=e=>{const m=e.target.value; if(m==='custom'){$('#updurlrow').hidden=false;$('#updurl').focus();} else {saveCfg('updateUrl',m==='off'?'off':'');otaRecheck();}};
 $('#usave').onclick=()=>{saveCfg('updateUrl',$('#updurl').value);otaRecheck();};
 $('#updnow').onclick=async()=>{

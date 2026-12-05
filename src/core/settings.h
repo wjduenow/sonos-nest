@@ -71,6 +71,12 @@ void    settingsSetUiSound(uint8_t pct);
 bool    settingsScrollSound();
 void    settingsSetScrollSound(bool on);
 
+// On-device voice control (wake words). Default on. Boards without a mic ignore it. Off at boot
+// means the mic is never opened at all (and its ~31 KB of internal SRAM is never spent); switched
+// off at runtime it pauses detection — see wakeWordSetEnabled() in board.h.
+bool    settingsVoiceControl();
+void    settingsSetVoiceControl(bool on);
+
 // --- Radio cache refresh schedule ---------------------------------------------------------------
 // The station catalogue is crawled once a day at a fixed LOCAL hour (the device's CLOCK_TZ), not on
 // an age timer: a predictable overnight slot keeps ~500 KB of traffic off the ESP-Hosted link at the

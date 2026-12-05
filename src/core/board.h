@@ -132,7 +132,12 @@ void localAudioSetVolume(uint8_t pct);   // 0..100; no-op on boards without audi
 // wakeWordPhrase()— human-readable phrase for an index (nullptr out of range), for logs/UI.
 // The index order is the board's, and matches wakeWordPhrase() — a unit should map by asking,
 // not by hard-coding numbers.
+// wakeWordSetEnabled() — the user's on/off switch (settingsVoiceControl(), applied by the caller —
+//                   a board must not read settings). Off pauses detection: audio is discarded before
+//                   the frontend and wakeWordPoll() returns -1. On starts the engine if it was never
+//                   started (voice was off at boot), so it can be slow the first time.
 bool        wakeWordInit();
+void        wakeWordSetEnabled(bool on);
 int         wakeWordPoll();
 const char *wakeWordPhrase(int i);
 int         wakeWordCount();

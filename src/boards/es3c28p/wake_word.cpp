@@ -118,6 +118,7 @@ static constexpr int kModelCount = sizeof(s_models) / sizeof(s_models[0]);
 static QueueHandle_t   s_featQ   = nullptr;   // capture task -> inference task (one 40-ch frame)
 static volatile int    s_detected = -1;       // last phrase heard; drained by wakeWordPoll()
 static bool            s_running  = false;
+static volatile bool   s_enabled  = true;     // user switch; false = discard audio, report nothing
 
 // Set to 1 to print a 2 s heartbeat: mic level + each model's peak score since the last beat.
 // This is THE tool for tuning a new phrase — it separates "model scored 0.7, raise/lower the
@@ -191,6 +192,7 @@ static void captureTask(void *) {
   int16_t stereo[640], pcm[320];
   for (;;) {
     size_t got = s_in.readBytes((uint8_t *)stereo, sizeof(stereo));
+    if (!s_enabled) continue;       // paused: keep draining I2S (no stale backlog on resume), skip the rest
     size_t n = got / sizeof(int16_t) / 2;
     for (size_t i = 0; i < n; i++) pcm[i] = stereo[2 * i];      // LEFT slot = mic
 #if WAKE_DEBUG
@@ -341,7 +343,15 @@ bool wakeWordInit() {
   return false;
 }
 
+void wakeWordSetEnabled(bool on) {
+  s_enabled  = on;
+  s_detected = -1;                  // nothing heard before the switch flipped may fire after it
+  if (on && !s_running) wakeWordInit();   // voice was off at boot: the engine was never started
+  Serial.printf("[wake] voice control %s\n", on ? "on" : "off");
+}
+
 int wakeWordPoll() {
+  if (!s_enabled) return -1;
   int d = s_detected;
   if (d >= 0) s_detected = -1;
   return d;
